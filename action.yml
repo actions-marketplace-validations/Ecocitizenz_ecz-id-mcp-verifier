@@ -64,5 +64,5 @@ outputs:
     description: "Deterministic Developer Gateway guidance URL for this target type."
 
 runs:
-  using: "node20"
+  using: "node24"
   main: "dist/action.js"
