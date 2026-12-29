@@ -1,8 +1,70 @@
 # Changelog
 
+## Unreleased — Verifier 2.0 currentness
+
+- Align current child ECZ-ID syntax to the exact seven-family Core contract.
+- Use the canonical Resolver route for parent and every child family, including machine JSON.
+- Add neutral family-aware free-Passport guidance and one contextual GitHub Step Summary link.
+- Preserve read-only Resolver, local-policy, no-upload/no-telemetry and exactly-three-tool MCP boundaries.
+
 All notable changes to the ECZ-ID MCP Verifier™ are documented here.
 This project is free-forever under the ECZ-ID Proprietary Limited-Use License
 (`LICENSE.md`); it is **not** open source.
+
+## [0.9.1] — Cold-Core Reliability
+
+A verification that could not reach Core reported `unavailable`. That is the
+truthful state and it has not changed. What was wrong is that Core was reachable
+— it was simply cold — and the lookup gave up before it answered.
+
+### Fixed
+
+- **A cold Core no longer loses a good projection.** Core's public projection was
+  measured at **28.7 s cold** and 1.1–3.1 s warm, against a single attempt with a
+  **5 s** timeout. The first verification a new developer ever ran — the one most
+  likely to find Core cold — reported `unavailable` for a record that was
+  perfectly good. Three warm production reads measured 4,984 / 2,879 / 3,126 ms:
+  the first came within **16 ms** of the old limit, so the margin was gone in
+  ordinary operation, not only on a cold start.
+
+- **The lookup is now retried under three simultaneous bounds**: a **10 s**
+  per-attempt timeout (an attempt is clipped to whatever remains of the budget),
+  at most **3** attempts, and a **32 s** overall wall-clock budget that is never
+  exceeded. The lookup is a pure, side-effect-free GET with no body and no
+  credentials, so re-issuing it is not a write and violates no idempotency
+  contract.
+
+- **A definite answer is never re-requested.** Only transport failures and the
+  transient codes `429`, `502`, `503` and `504` are retried. `2xx`, `404`, `410`
+  and a `500` the server chose to return are each reported on the first attempt,
+  exactly as before.
+
+- **Proof interpretation is untouched.** Retrying cannot turn a revoked,
+  suspended or expired record into proof, and when every attempt fails the state
+  is still the truthful `unavailable`, with no proof claimed either way.
+
+- **Callers no longer silently pin the timeout.** `verify.ts` resolved an absent
+  `--timeout-ms` to the old 5 s constant and passed it down explicitly, so a new
+  transport default would have been overridden by its own caller. `action.yml`
+  did the same by another route: a declared Action input default is always
+  materialised by the runner, so the adapter always passed `--timeout-ms 5000`
+  and **every GitHub Action user kept a 5 s attempt**. Measured against the real
+  28.7 s cold start, that pin turned one wasted provider call into three and
+  still answered `unavailable`. The input keeps its name and still works when set
+  deliberately; it no longer declares a default.
+
+### Changed
+
+- `--timeout-ms` is documented, in the CLI help and the README, as the
+  **per-attempt** timeout, alongside the attempt cap and the total budget. The
+  previous copy advertised a 5,000 ms network timeout, which told a relying party
+  the lookup gives up after 5 s — so an `unavailable` result read as a settled
+  answer rather than a budget that can be raised.
+
+### Cost
+
+The fix costs **no extra provider call when Core answers**: a warm read is one
+call, exactly as before. The worst case is bounded at **3 calls within 32 s**.
 
 ## [0.9.0] — MCP 2026-07-28 Edition
 
@@ -69,6 +131,7 @@ unified latest-first onboarding. Verifier behaviour, MCP contracts, privacy
 boundaries and local-policy control remain consistent.
 
 ### Changed
+
 - **MCP Registry identity** now uses the canonical GitHub login casing:
   `package.json.mcpName` and `server.json.name` are
   `io.github.Ecocitizenz/ecz-id-mcp-verifier`, matching the GitHub namespace for
@@ -81,6 +144,7 @@ boundaries and local-policy control remain consistent.
   `npx` primary; exact `@0.8.2` pin is secondary reproducibility guidance).
 
 ### Unchanged
+
 - Classifier, target-shape rules, Resolver requests, result states, reason codes,
   policy modes, exit codes, the three read-only MCP tools and their schemas, and
   the GitHub Action behaviour are byte-for-byte preserved. No telemetry; no
@@ -93,6 +157,7 @@ result states, reason codes, policy modes, privacy boundaries and local-policy
 behaviour are unchanged and fully preserved.
 
 ### Added
+
 - **Clear release-channel guidance** across the README and examples: install with
   the package name for the current release, or pin an exact `@<version>` for
   reproducibility.
@@ -112,6 +177,7 @@ behaviour are unchanged and fully preserved.
   Node library.
 
 ### Unchanged
+
 - Verifier engine, classification, Resolver route/semantics, result states,
   reason codes, policy modes, exit codes, MCP tool contracts and package/server
   identity are byte-for-byte preserved. No telemetry; no source/secret/prompt/
@@ -134,6 +200,7 @@ validation. The immutable `v0.7.0` release, its npm package and its published
 bytes are unchanged.
 
 ### Changed
+
 - **Action description shortened** to 114 characters (was 204) to satisfy the
   Marketplace ≤125-character limit. New `action.yml` description:
   "Local-first, privacy-first ECZ-ID verifier for MCP, agents and APIs. No source
@@ -143,6 +210,7 @@ bytes are unchanged.
   examples, Action usage reference `Ecocitizenz/ecz-id-mcp-verifier@v0.7.1`).
 
 ### Not changed
+
 - No functional, identifier (33-code public registry), Resolver route/semantics,
   policy (OPEN/PREFER/REQUIRE), privacy, output, or setup-handoff changes.
 - `v0.7.0` tag/release/npm bytes are immutable and untouched.
@@ -153,6 +221,7 @@ Established the deterministic CLI and the bundled GitHub Action as the stable
 baseline for the ECZ-ID Resolver-posture verifier.
 
 ### Changed
+
 - **Exact ECZ-ID format validation.** A single deterministic parser
   (`src/ecz-id.ts`) is the source of truth for identifier format across target
   classification, Resolver eligibility, URL construction, CLI input and the
@@ -196,11 +265,13 @@ baseline for the ECZ-ID Resolver-posture verifier.
   `release:check` gate.
 
 ### Removed
+
 - Removed the TrustOps product/pricing manifest and its schema from public
   source. Pricing and product catalogues are TrustOps-owned and never ship in
   public packages or source; they were relocated to private internal records.
 
 ### Added
+
 - `RESOLVER_RESPONSE_UNVERIFIABLE` reason code for a 2xx Resolver body that
   cannot be safely interpreted as valid proof (malformed, unknown schema,
   subject mismatch, or unknown lifecycle state). The 18-state ResultState model
@@ -214,10 +285,12 @@ baseline for the ECZ-ID Resolver-posture verifier.
 - GitHub Action step summary; documented minimum permissions (`contents: read`).
 
 ### Security / privacy
+
 - 0 production runtime dependencies; no install/prepare lifecycle hooks.
 - No source maps, secrets, absolute paths, or internal material in the npm
   tarball. No telemetry. No source/secret/prompt/tool-payload upload.
 
+[0.9.1]: https://github.com/Ecocitizenz/ecz-id-mcp-verifier/releases/tag/v0.9.1
 [0.9.0]: https://github.com/Ecocitizenz/ecz-id-mcp-verifier/releases/tag/v0.9.0
 [0.8.2]: https://github.com/Ecocitizenz/ecz-id-mcp-verifier/releases/tag/v0.8.2
 [0.8.1]: https://github.com/Ecocitizenz/ecz-id-mcp-verifier/releases/tag/v0.8.1

@@ -14,6 +14,10 @@ inputs:
     description: "Optional explicit target type hint."
     required: false
     default: ""
+  passport-family:
+    description: "Optional routing hint only: auto, agent, mcp, plugin, api, iot, sdk, or service_workload. Never proves ownership."
+    required: false
+    default: "auto"
   policy:
     description: "Local policy mode: OPEN, PREFER, or REQUIRE."
     required: false
@@ -38,10 +42,20 @@ inputs:
     description: "If true, emit JSON output to the log (CLI default)."
     required: false
     default: "true"
+  # NO DEFAULT, DELIBERATELY. A declared default is always materialised into
+  # INPUT_TIMEOUT-MS by the runner, so the adapter would always pass
+  # `--timeout-ms`, and the caller would silently pin the per-attempt timeout
+  # back to the value this input declared. That is exactly how the 5 s
+  # single-attempt cold-Core failure reached every Action user: measured against
+  # a 28.7 s cold start, a pinned 5 s made three attempts fail instead of one.
+  # Left unset, the verifier's own bounded-retry defaults apply.
   timeout-ms:
-    description: "Timeout for resolver lookups, in milliseconds."
+    description: >-
+      Per-ATTEMPT timeout for the resolver lookup, in milliseconds. Leave it
+      unset unless you have a reason: the default is the verifier's own bounded
+      retry, which is sized for a cold Core. Setting it low pins every attempt
+      and can report a good record as unavailable.
     required: false
-    default: "5000"
 
 outputs:
   result-state:
@@ -58,6 +72,16 @@ outputs:
     description: "Request-to-Resolve local guidance packet JSON. signed_request=false; not created server-side."
   primary-action:
     description: "Single deterministic next action verb."
+  passport-family:
+    description: "Resolved guidance family, or empty when not safely inferred."
+  passport-family-source:
+    description: "How family guidance was selected: explicit, child_ecz_id, target_shape, or none."
+  passport-type-code:
+    description: "Current Core child type code for the selected family, or empty."
+  next-step-label:
+    description: "Human label for the single contextual next step."
+  next-step-url:
+    description: "URL for the single contextual next step."
   trustops-action-url:
     description: "Deterministic TrustOps action URL (no secrets, allow-list params)."
   developer-guidance-url:
